@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>马可·波罗东游 · 交互式空间叙事地图</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link href="https://fonts.googleapis.com/css2?family=MedievalSharp&family=EB+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=Noto+Serif+SC:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --parchment: #f4e4c1;
+            --parchment-light: #faf3e3;
+            --parchment-dark: #e8d5a3;
+            --ink: #3b2f1e;
+            --ink-light: #5c4a32;
+            --ink-faded: #8b7355;
+            --accent: #8b4513;
+            --accent-bright: #b5651d;
+            --gold: #c8963e;
+            --red-wax: #a04030;
+            --border-engrave: #c4a882;
+            --shadow-warm: rgba(60, 40, 20, 0.25);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'EB Garamond', 'Noto Serif SC', 'STSong', 'SimSun', 'Georgia', serif;
+            background: #2a1f0e;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        #map {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        #story-panel {
+            position: absolute;
+            top: 28px;
+            left: 28px;
+            width: 370px;
+            max-height: calc(100vh - 190px);
+            background: linear-gradient(180deg, #f9f0da 0%, #f2e4c4 30%, #efe0bc 60%, #f5ead5 100%);
+            border: 3px solid var(--border-engrave);
+            border-radius: 6px;
+            z-index: 10;
+            padding: 0;
+            color: var(--ink);
+            box-shadow:
+                0 6px 30px var(--shadow-warm),
+                0 0 0 8px rgba(180, 140, 90, 0.18),
+                0 0 0 10px rgba(160, 120, 70, 0.10),
+                inset 0 0 60px rgba(180, 150, 100, 0.15);
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+            transition: all 0.45s cubic-bezier(0.25, 0.8, 0.25, 1.2);
+            position: relative;
+        }
+        #story-panel::before {
+            content: '';
+            position: absolute;
+            top: 8px;
+            left: 8px;
+            right: 8px;
+            bottom: 8px;
+            border: 1px solid rgba(180, 140, 90, 0.35);
+            border-radius: 3px;
+            pointer-events: none;
+            z-index: 0;
+        }
+        #story-panel.collapsed {
+            transform: translateX(-420px);
+            opacity: 0;
+            pointer-events: none;
+        }
+        #story-panel::-webkit-scrollbar {
+            width: 5px;
+        }
+        #story-panel::-webkit-scrollbar-thumb {
+            background: rgba(160, 130, 80, 0.35);
+            border-radius: 4px;
+        }
+        #story-panel .panel-inner {
+            position: relative;
+            z-index: 1;
+            padding: 22px 20px 18px;
+        }
+        #story-panel .ornament-top {
+            text-align: center;
+            font-size: 1.2rem;
+            color: var(--accent);
+            letter-spacing: 0.3em;
+            margin-bottom: 4px;
+            font-family: 'MedievalSharp', 'Georgia', serif;
+            opacity: 0.7;
+        }
+        #story-panel .stage-badge {
+            display: inline-block;
+            font-size: 0.65rem;
+            letter-spacing: 0.25em;
+            text-transform: uppercase;
+            color: #fff;
+            background: var(--red-wax);
+            padding: 4px 14px;
+            border-radius: 2px;
+            margin-bottom: 10px;
+            font-family: 'MedievalSharp', 'Georgia', serif;
+            box-shadow: 0 2px 6px rgba(140, 50, 30, 0.35);
+            position: relative;
+        }
+        #story-panel .stage-badge::after {
+            content: '';
+            position: absolute;
+            bottom: -4px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 0;
+            height: 0;
+            border-left: 6px solid transparent;
+            border-right: 6px solid transparent;
+            border-top: 6px solid var(--red-wax);
+        }
+        #story-panel h2 {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: #2a1a08;
+            margin: 0 0 4px;
+            letter-spacing: 0.04em;
+            line-height: 1.3;
+            font-family: 'EB Garamond', 'Noto Serif SC', 'STSong', serif;
+            text-shadow: 0 1px 1px rgba(255, 255, 255, 0.5);
+        }
+        #story-panel .subtitle {
+            font-size: 0.78rem;
+            color: var(--ink-faded);
+            margin-bottom: 14px;
+            font-style: italic;
+            letter-spacing: 0.04em;
+            border-bottom: 2px dotted rgba(160, 130, 90, 0.4);
+            padding-bottom: 10px;
+        }
+        #story-panel .story-text {
+            font-size: 0.88rem;
+            line-height: 1.85;
+            color: #4a3822;
+            margin-bottom: 14px;
+            text-align: justify;
+            hyphens: auto;
+            font-weight: 400;
+        }
+        #story-panel .story-text::first-letter {
+            font-size: 2.4rem;
+            float: left;
+            line-height: 0.8;
+            margin-right: 6px;
+            margin-top: 2px;
+            color: var(--accent);
+            font-family: 'MedievalSharp', 'Georgia', serif;
+            font-weight: 700;
+        }
+        .data-chips {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-top: 4px;
+        }
+        .data-chip {
+            background: rgba(200, 170, 120, 0.25);
+            border: 1px solid rgba(160, 120, 70, 0.5);
+            border-radius: 3px;
+            padding: 7px 12px;
+            font-size: 0.68rem;
+            color: var(--ink-light);
+            text-align: center;
+            font-weight: 400;
+            letter-spacing: 0.04em;
+            transition: all 0.3s;
+            box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.4);
+        }
+        .data-chip strong {
+            display: block;
+            font-size: 1.1rem;
+            color: var(--accent);
+            font-weight: 700;
+            font-family: 'EB Garamond', 'Georgia', serif;
+        }
+
+        #stage-timeline {
+            position: absolute;
+            bottom: 22px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            gap: 0;
+            background: rgba(40, 28, 12, 0.88);
+            border-radius: 2px;
+            padding: 4px 2px;
+            border: 2px solid rgba(180, 140, 90, 0.4);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(8px);
+        }
+        #stage-timeline .tl-segment {
+            height: 28px;
+            min-width: 52px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.62rem;
+            letter-spacing: 0.1em;
+            color: #a09070;
+            font-weight: 600;
+            transition: all 0.35s;
+            position: relative;
+            padding: 0 8px;
+            font-family: 'EB Garamond', 'Georgia', serif;
+            text-transform: uppercase;
+            border-right: 1px solid rgba(160, 130, 90, 0.3);
+            white-space: nowrap;
+        }
+        #stage-timeline .tl-segment:last-child {
+            border-right: none;
+        }
+        #stage-timeline .tl-segment:hover {
+            color: #e8d5a0;
+            background: rgba(180, 140, 90, 0.15);
+        }
+        #stage-timeline .tl-segment.active {
+            color: #fff;
+            background: rgba(180, 100, 40, 0.5);
+            box-shadow: 0 0 14px rgba(200, 120, 40, 0.4);
+            letter-spacing: 0.14em;
+        }
+        #stage-timeline .tl-segment.done {
+            color: #c8b080;
+            text-decoration: line-through;
+            text-decoration-color: rgba(200, 160, 100, 0.4);
+            text-decoration-thickness: 1px;
+        }
+        #stage-timeline .tl-arrow {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            border: 1.5px solid rgba(180, 140, 90, 0.5);
+            background: rgba(60, 40, 20, 0.6);
+            cursor: pointer;
+            color: #c8b080;
+            font-size: 0.7rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s;
+            margin: 0 4px;
+            flex-shrink: 0;
+        }
+        #stage-timeline .tl-arrow:hover {
+            border-color: #d4a853;
+            color: #f0d890;
+            box-shadow: 0 0 12px rgba(200, 160, 80, 0.4);
+        }
+
+        #toggle-panel {
+            position: absolute;
+            top: 36px;
+            left: 408px;
+            z-index: 11;
+            width: 30px;
+            height: 30px;
+            border-radius: 2px;
+            background: rgba(40, 28, 12, 0.85);
+            border: 2px solid rgba(180, 140, 90, 0.5);
+            color: #c8b080;
+            cursor: pointer;
+            font-size: 0.8rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.35s;
+            box-shadow: 0 3px 12px rgba(0, 0, 0, 0.4);
+            font-family: 'Georgia', serif;
+        }
+        #toggle-panel:hover {
+            border-color: #d4a853;
+            color: #f0d890;
+            box-shadow: 0 0 16px rgba(200, 160, 80, 0.35);
+        }
+        #toggle-panel.shifted {
+            left: 24px;
+        }
+
+        #layer-control {
+            position: absolute;
+            bottom: 110px;
+            right: 20px;
+            z-index: 10;
+            background: rgba(40, 28, 12, 0.86);
+            border-radius: 4px;
+            padding: 12px 15px;
+            border: 2px solid rgba(180, 140, 90, 0.35);
+            backdrop-filter: blur(8px);
+            font-size: 0.68rem;
+            color: #c8b890;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+            letter-spacing: 0.04em;
+            font-family: 'EB Garamond', 'Georgia', serif;
+        }
+        #layer-control label {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            cursor: pointer;
+            padding: 3px 5px;
+            border-radius: 2px;
+            transition: background 0.2s;
+            white-space: nowrap;
+        }
+        #layer-control label:hover {
+            background: rgba(180, 140, 90, 0.12);
+        }
+        #layer-control input[type="radio"],
+        #layer-control input[type="checkbox"] {
+            accent-color: #b5651d;
+            cursor: pointer;
+        }
+        #layer-control .layer-title {
+            color: #d4a853;
+            font-weight: 700;
+            letter-spacing: 0.1em;
+            font-size: 0.72rem;
+            margin-bottom: 2px;
+            font-family: 'MedievalSharp', 'Georgia', serif;
+        }
+        #layer-control hr {
+            border: none;
+            border-top: 1px solid rgba(180, 140, 90, 0.3);
+            margin: 3px 0;
+        }
+
+        .leaflet-popup-content-wrapper {
+            background: #f9f0da !important;
+            border: 2px solid rgba(160, 120, 70, 0.6) !important;
+            border-radius: 3px !important;
+            color: #3b2f1e !important;
+            box-shadow: 0 6px 24px rgba(40, 20, 5, 0.55) !important;
+            font-family: 'EB Garamond', 'Noto Serif SC', 'STSong', serif !important;
+        }
+        .leaflet-popup-tip {
+            background: #f9f0da !important;
+        }
+        .leaflet-popup-content {
+            margin: 9px 13px !important;
+            font-size: 0.8rem !important;
+            line-height: 1.7 !important;
+        }
+        .leaflet-popup-content b {
+            color: #5c2d0a;
+            font-size: 0.9rem;
+        }
+
+        @media (max-width: 750px) {
+            #story-panel {
+                width: 255px;
+                left: 6px;
+                top: 6px;
+                max-height: calc(100vh - 200px);
+            }
+            #story-panel .panel-inner {
+                padding: 14px 12px;
+            }
+            #story-panel h2 {
+                font-size: 1.2rem;
+            }
+            #story-panel .story-text {
+                font-size: 0.78rem;
+            }
+            #toggle-panel {
+                left: 272px;
+                top: 10px;
+                width: 26px;
+                height: 26px;
+                font-size: 0.7rem;
+            }
+            #toggle-panel.shifted {
+                left: 10px;
+            }
+            #stage-timeline {
+                bottom: 8px;
+                padding: 3px 1px;
+                border-radius: 2px;
+            }
+            #stage-timeline .tl-segment {
+                min-width: 36px;
+                height: 22px;
+                font-size: 0.55rem;
+                padding: 0 4px;
+                letter-spacing: 0.04em;
+            }
+            #stage-timeline .tl-arrow {
+                width: 20px;
+                height: 20px;
+                font-size: 0.6rem;
+                margin: 0 1px;
+            }
+            #layer-control {
+                bottom: 75px;
+                right: 6px;
+                font-size: 0.6rem;
+                padding: 8px 10px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="map"></div>
+
+    <!-- 左侧羊皮纸故事面板 -->
+    <div id="story-panel">
+        <div class="panel-inner">
+            <div class="ornament-top">❧ ✦ ❧</div>
+            <span class="stage-badge" id="stage-badge">开 端</span>
+            <h2 id="stage-title">威尼斯 · 启程东方</h2>
+            <div class="subtitle" id="stage-subtitle">公元1271年 · 意大利威尼斯</div>
+            <div class="story-text" id="stage-text"></div>
+            <div class="data-chips" id="stage-data"></div>
+        </div>
+    </div>
+
+    <!-- 折叠按钮 -->
+    <button id="toggle-panel">◀</button>
+
+    <!-- 底部横向时间轴 -->
+    <div id="stage-timeline">
+        <button class="tl-arrow" id="btn-prev">◀</button>
+        <span class="tl-segment active" data-stage="0">起航</span>
+        <span class="tl-segment" data-stage="1">波斯</span>
+        <span class="tl-segment" data-stage="2">高原</span>
+        <span class="tl-segment" data-stage="3">大都</span>
+        <span class="tl-segment" data-stage="4">游历</span>
+        <span class="tl-segment" data-stage="5">归途</span>
+        <button class="tl-arrow" id="btn-next">▶</button>
+    </div>
+
+    <!-- 图层控制 -->
+    <div id="layer-control">
+        <div class="layer-title">✧ 图 层 控 制 ✧</div>
+        <label><input type="radio" name="basemap" value="modern" checked> 现代地图</label>
+        <label><input type="radio" name="basemap" value="terrain"> 地形渲染</label>
+        <label><input type="radio" name="basemap" value="satellite"> 卫星影像</label>
+        <hr>
+        <label><input type="checkbox" id="layer-routes" checked> 马可·波罗路线</label>
+        <label><input type="checkbox" id="layer-markers" checked> 重要节点</label>
+        <label><input type="checkbox" id="layer-silk"> 丝绸之路对比</label>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        (function() {
+            // ==================== 故事阶段数据 ====================
+            const stages = [{
+                id: 0,
+                name: '开 端',
+                title: '威尼斯 · 启程东方',
+                subtitle: '公元1271年 · 意大利威尼斯共和国',
+                text: '年轻的马可·波罗随父亲尼科洛和叔叔马泰奥从威尼斯出发。他们带着教皇格里高利十世的信件和礼物，踏上了前往神秘东方的漫长旅程。威尼斯是当时地中海最繁华的商业共和国，商船往来如织，而这三位波罗家族成员的目标，是远在万里之外的忽必烈大汗的宫廷。',
+                data: [
+                    ['17岁', '马可·波罗'],
+                    ['1271年', '出发年份'],
+                    ['威尼斯', '起点']
+                ],
+                center: [45.44, 12.33],
+                zoom: 13,
+                markerLatLng: [45.44, 12.33],
+                markerLabel: '威尼斯',
+                pathCoords: null
+            }, {
+                id: 1,
+                name: '发 展',
+                title: '波斯高原 · 穿越古老帝国',
+                subtitle: '1272年 · 伊利汗国（今伊朗）',
+                text: '三人穿越地中海东岸，途经阿卡（今以色列），进入伊利汗国统治下的波斯地区。他们经过大不里士、霍尔木兹等繁荣城市，见识了波斯集市上来自印度、阿拉伯的奇珍异宝。在霍尔木兹，他们原计划乘船前往中国，但因船只状况不佳而改走陆路，这个决定改变了他们的旅程。',
+                data: [
+                    ['大不里士', '途经城市'],
+                    ['霍尔木兹', '重要港口'],
+                    ['陆路', '最终选择']
+                ],
+                center: [35.0, 51.5],
+                zoom: 6,
+                markerLatLng: [32.92, 35.08],
+                markerLabel: '阿卡·圣地',
+                pathCoords: [
+                    [45.44, 12.33],
+                    [43.5, 16.0],
+                    [40.0, 22.0],
+                    [36.0, 30.0],
+                    [32.92, 35.08]
+                ]
+            }, {
+                id: 2,
+                name: '发 展',
+                title: '帕米尔高原 · 世界屋脊',
+                subtitle: '1273-1274年 · 中亚丝绸之路',
+                text: '这是旅程中最艰难的一段。波罗一家穿越帕米尔高原——被称为"世界屋脊"的崇山峻岭，翻越海拔5000米以上的山口，穿越塔克拉玛干沙漠边缘。马可·波罗后来描述这里"如此寒冷，火焰都失去了颜色"。他们途经喀什、敦煌等丝绸之路重镇，见证了佛教洞窟和繁荣的绿洲贸易。',
+                data: [
+                    ['帕米尔', '世界屋脊'],
+                    ['喀什', '丝路重镇'],
+                    ['敦煌', '佛教圣地']
+                ],
+                center: [38.5, 72.0],
+                zoom: 6,
+                markerLatLng: [39.47, 75.99],
+                markerLabel: '喀什·西域门户',
+                pathCoords: [
+                    [32.92, 35.08],
+                    [35.5, 45.0],
+                    [38.08, 46.29],
+                    [37.0, 55.0],
+                    [39.47, 75.99],
+                    [40.14, 94.66]
+                ]
+            }, {
+                id: 3,
+                name: '高 潮',
+                title: '元大都 · 觐见忽必烈大汗',
+                subtitle: '1275年 · 元朝大都（今北京）',
+                text: '历经四年艰苦跋涉，波罗一家终于抵达元大都。忽必烈大汗在宏伟的宫殿中接见了他们。年轻的马可·波罗以其聪慧和语言天赋赢得了大汗的赏识，被任命为朝廷官员。他在中国度过了17年，游历各地，记录了无数令欧洲人难以置信的事物——纸币、煤炭、庞大的运河系统和繁华的城市。',
+                data: [
+                    ['1275年', '抵达年份'],
+                    ['17年', '在华时间'],
+                    ['忽必烈', '元朝皇帝']
+                ],
+                center: [39.90, 116.40],
+                zoom: 14,
+                markerLatLng: [39.90, 116.40],
+                markerLabel: '元大都·汗八里',
+                pathCoords: [
+                    [40.14, 94.66],
+                    [40.5, 100.0],
+                    [41.0, 108.0],
+                    [39.90, 116.40]
+                ]
+            }, {
+                id: 4,
+                name: '发 展',
+                title: '江南游历 · 天堂之城',
+                subtitle: '1275-1292年 · 中国各地',
+                text: '在马可·波罗的记述中，杭州（当时称"行在"）是"世界上最美丽华贵的天城"。他详细描写了西湖美景、繁华市集和发达的工商业。他还游历了扬州、苏州、泉州（刺桐港）等地，对中国的富庶赞叹不已。他在《马可·波罗游记》中记载的这些见闻，后来激发了无数欧洲人对东方的向往。',
+                data: [
+                    ['杭州', '"天城"'],
+                    ['泉州', '刺桐港'],
+                    ['游记', '传世之作']
+                ],
+                center: [29.5, 115.0],
+                zoom: 6,
+                markerLatLng: [30.25, 120.17],
+                markerLabel: '杭州·行在',
+                pathCoords: [
+                    [39.90, 116.40],
+                    [36.0, 117.0],
+                    [32.39, 119.42],
+                    [30.25, 120.17],
+                    [27.0, 118.5],
+                    [24.91, 118.59]
+                ]
+            }, {
+                id: 5,
+                name: '结 尾',
+                title: '海上归途 · 重返威尼斯',
+                subtitle: '1292-1295年 · 印度洋航线',
+                text: '波罗一家护送蒙古公主阔阔真远嫁波斯，从泉州乘船出发，途经东南亚、锡兰（斯里兰卡）、印度，穿越印度洋抵达波斯湾。之后继续陆路西行，经君士坦丁堡，于1295年返回威尼斯。此时距他们出发已过去24年。马可·波罗后来在热那亚狱中口述了这段传奇经历，成就了改变世界地理认知的伟大游记。',
+                data: [
+                    ['24年', '总旅程'],
+                    ['1295年', '返回之年'],
+                    ['游记', '改变世界']
+                ],
+                center: [20.0, 65.0],
+                zoom: 4,
+                markerLatLng: [45.44, 12.33],
+                markerLabel: '威尼斯·归来',
+                pathCoords: [
+                    [24.91, 118.59],
+                    [10.0, 105.0],
+                    [3.58, 98.67],
+                    [6.93, 79.86],
+                    [15.0, 60.0],
+                    [27.18, 56.27],
+                    [32.0, 48.0],
+                    [41.01, 28.98],
+                    [43.5, 19.0],
+                    [45.44, 12.33]
+                ]
+            }];
+
+            // 丝绸之路对比图层数据
+            const silkRoadCoords = [
+                [39.90, 116.40],
+                [40.14, 94.66],
+                [39.47, 75.99],
+                [37.0, 60.0],
+                [35.0, 51.5],
+                [32.92, 35.08],
+                [41.01, 28.98],
+                [45.44, 12.33]
+            ];
+
+            // ==================== 地图初始化 (修复底图源) ====================
+            const map = L.map('map', {
+                center: [38, 60],
+                zoom: 4,
+                zoomControl: true,
+            });
+
+            // 使用稳定可靠的瓦片源
+            const baseMaps = {
+                modern: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+                    maxZoom: 19,
+                }),
+                terrain: L.tileLayer(
+                    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Terrain_Base/MapServer/tile/{z}/{y}/{x}', {
+                        attribution: 'Tiles &copy; Esri &mdash; Source: USGS, Esri, TANA, DeLorme, and NPS',
+                        maxZoom: 13,
+                    }),
+                satellite: L.tileLayer(
+                    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                        attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community',
+                        maxZoom: 18,
+                    })
+            };
+            baseMaps.modern.addTo(map);
+
+            const routeGroup = L.layerGroup().addTo(map);
+            const markerGroup = L.layerGroup().addTo(map);
+            const silkGroup = L.layerGroup(); // 默认隐藏
+
+            // 全部航线
+            const allCoords = [];
+            stages.forEach(s => { if (s.pathCoords) allCoords.push(...s.pathCoords); });
+            const uniqueCoords = allCoords.filter((c, i) => i === 0 || c[0] !== allCoords[i - 1][0] || c[1] !== allCoords[
+                i - 1][1]);
+            L.polyline(uniqueCoords, {
+                color: '#8b4513',
+                weight: 3,
+                opacity: 0.55,
+                dashArray: '12, 8'
+            }).addTo(routeGroup);
+
+            // 丝绸之路对比线
+            L.polyline(silkRoadCoords, {
+                color: '#d4a853',
+                weight: 2.5,
+                opacity: 0.6,
+                dashArray: '5, 15'
+            }).addTo(silkGroup);
+            silkRoadCoords.forEach((c) => {
+                L.circleMarker(c, {
+                    radius: 4,
+                    color: '#d4a853',
+                    fillColor: '#f0d890',
+                    fillOpacity: 0.5,
+                    weight: 1
+                }).bindTooltip('丝路节点').addTo(silkGroup);
+            });
+
+            // 阶段标记
+            const allMarkers = [];
+            stages.forEach((s, idx) => {
+                const isSpecial = (idx === 3);
+                const color = isSpecial ? '#a04030' : '#8b4513';
+                const size = isSpecial ? 32 : 26;
+                const icon = L.divIcon({
+                    className: '',
+                    html: `<div style="
+                            width:${size}px;height:${size}px;
+                            background:${color};
+                            border:3px solid #f4e4c1;
+                            border-radius:50%;
+                            box-shadow:0 0 14px ${color}44, 0 3px 8px rgba(0,0,0,0.5);
+                            display:flex;align-items:center;justify-content:center;
+                            font-weight:700;font-size:${isSpecial?'13px':'10px'};
+                            color:#f9f0da;font-family:'EB Garamond','Georgia',serif;
+                            letter-spacing:0.04em;
+                        ">${idx===0?'起':idx===5?'归':isSpecial?'★':idx}</div>`,
+                    iconSize: [size, size],
+                    iconAnchor: [size / 2, size / 2],
+                    popupAnchor: [0, -(size / 2 + 2)]
+                });
+                const marker = L.marker(s.markerLatLng, { icon })
+                    .bindPopup(
+                        `<b style="color:#3b2f1e;">${s.markerLabel}</b><br><span style="color:#8b7355;font-style:italic;">${s.subtitle}</span>`
+                        );
+                markerGroup.addLayer(marker);
+                allMarkers.push(marker);
+            });
+
+            let currentIndex = 0;
+            let highlightPath = null;
+
+            function updateUI(idx) {
+                const s = stages[idx];
+                document.getElementById('stage-badge').textContent = s.name;
+                document.getElementById('stage-title').textContent = s.title;
+                document.getElementById('stage-subtitle').textContent = s.subtitle;
+                document.getElementById('stage-text').textContent = s.text;
+                document.getElementById('stage-data').innerHTML = s.data.map(d =>
+                    `<div class="data-chip"><strong>${d[0]}</strong>${d[1]}</div>`
+                ).join('');
+                document.getElementById('story-panel').scrollTop = 0;
+                document.querySelectorAll('#stage-timeline .tl-segment').forEach((seg, i) => {
+                    seg.classList.remove('active', 'done');
+                    if (i === idx) seg.classList.add('active');
+                    else if (i < idx) seg.classList.add('done');
+                });
+            }
+
+            function flyToStage(idx) {
+                const s = stages[idx];
+                map.flyTo(s.center, s.zoom, { duration: 1.8, easeLinearity: 0.25 });
+                if (highlightPath) routeGroup.removeLayer(highlightPath);
+                if (s.pathCoords) {
+                    highlightPath = L.polyline(s.pathCoords, {
+                        color: '#a04030',
+                        weight: 5,
+                        opacity: 0.85
+                    }).addTo(routeGroup);
+                }
+                updateUI(idx);
+                currentIndex = idx;
+                setTimeout(() => { if (allMarkers[idx]) allMarkers[idx].openPopup(); }, 2000);
+            }
+
+            // 时间轴点击
+            document.querySelectorAll('#stage-timeline .tl-segment').forEach(seg => {
+                seg.addEventListener('click', function() {
+                    const idx = parseInt(this.dataset.stage);
+                    if (!isNaN(idx) && idx !== currentIndex) flyToStage(idx);
+                });
+            });
+            document.getElementById('btn-prev').addEventListener('click', () => { if (currentIndex > 0) flyToStage(
+                    currentIndex - 1); });
+            document.getElementById('btn-next').addEventListener('click', () => { if (currentIndex < stages.length - 1)
+                    flyToStage(currentIndex + 1); });
+
+            // 面板折叠
+            const panel = document.getElementById('story-panel');
+            const toggleBtn = document.getElementById('toggle-panel');
+            let collapsed = false;
+            toggleBtn.addEventListener('click', () => {
+                collapsed = !collapsed;
+                if (collapsed) {
+                    panel.classList.add('collapsed');
+                    toggleBtn.classList.add('shifted');
+                    toggleBtn.textContent = '▶';
+                } else {
+                    panel.classList.remove('collapsed');
+                    toggleBtn.classList.remove('shifted');
+                    toggleBtn.textContent = '◀';
+                }
+            });
+
+            // ⭐ 底图切换修复：使用更可靠的遍历移除方法
+            document.querySelectorAll('input[name="basemap"]').forEach(radio => {
+                radio.addEventListener('change', function() {
+                    const selected = this.value;
+                    // 移除所有当前瓦片图层
+                    map.eachLayer(layer => {
+                        if (layer instanceof L.TileLayer) {
+                            map.removeLayer(layer);
+                        }
+                    });
+                    // 添加选中的底图
+                    baseMaps[selected].addTo(map);
+                });
+            });
+
+            // 覆盖图层切换
+            document.getElementById('layer-routes').addEventListener('change', function() {
+                this.checked ? map.addLayer(routeGroup) : map.removeLayer(routeGroup);
+            });
+            document.getElementById('layer-markers').addEventListener('change', function() {
+                this.checked ? map.addLayer(markerGroup) : map.removeLayer(markerGroup);
+            });
+            document.getElementById('layer-silk').addEventListener('change', function() {
+                this.checked ? map.addLayer(silkGroup) : map.removeLayer(silkGroup);
+            });
+
+            // 标记点击同步
+            allMarkers.forEach((m, i) => m.on('click', () => { if (i !== currentIndex) flyToStage(i); }));
+            // 键盘导航
+            document.addEventListener('keydown', e => {
+                if (e.key === 'ArrowRight' && currentIndex < stages.length - 1) flyToStage(currentIndex + 1);
+                else if (e.key === 'ArrowLeft' && currentIndex > 0) flyToStage(currentIndex - 1);
+            });
+
+            flyToStage(0);
+        })();
+    </script>
+</body>
+</html>
